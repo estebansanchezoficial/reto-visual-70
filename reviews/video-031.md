@@ -1,16 +1,16 @@
 # Video 031 · versión 1
 
-Estado: **APPROVED_PENDING_TIKTOK** · Fecha propuesta: **2026-11-28, 19:00 Ciudad de México**.
+Estado: **BUFFER_RESERVED** · Fecha propuesta: **2026-11-28, 19:00 Ciudad de México**.
 
-**[VER O DESCARGAR EL VIDEO CON VOZ](https://github.com/login?return_to=%2Festebansanchezoficial%2Freto-visual-70%2Freleases%2Fdownload%2Funtagged-021c09f354522498b453%2Fvideo.mp4)**
+**[VER O DESCARGAR EL VIDEO CON VOZ](https://github.com/login?return_to=%2Festebansanchezoficial%2Freto-visual-70%2Freleases%2Fdownload%2Funtagged-29a548332a529a37e4b7%2Fvideo.mp4)**
 
 El video está en una entrega privada de revisión. El botón pasa por GitHub para iniciar sesión antes de descargar. Usa **estebansanchezoficial** en Chrome o Safari; estar conectado en GitHub Mobile no conecta automáticamente ese navegador. Si la app intenta abrir el enlace y falla, usa su opción «Abrir en el navegador». No hace falta publicar el borrador ni crear otra cuenta.
 
 Si aparece «404», no cambies permisos ni vuelvas a generar el video: comprueba que ese navegador tiene la cuenta propietaria. El archivo descargado se llama video.mp4; esta página indica su versión y hash para distinguirlo de descargas anteriores.
 
-[Descargar portada](https://github.com/login?return_to=%2Festebansanchezoficial%2Freto-visual-70%2Freleases%2Fdownload%2Funtagged-021c09f354522498b453%2Fportada.jpg)
+[Descargar portada](https://github.com/login?return_to=%2Festebansanchezoficial%2Freto-visual-70%2Freleases%2Fdownload%2Funtagged-29a548332a529a37e4b7%2Fportada.jpg)
 
-[Descargar descripción](https://github.com/login?return_to=%2Festebansanchezoficial%2Freto-visual-70%2Freleases%2Fdownload%2Funtagged-021c09f354522498b453%2Fdescripcion.txt)
+[Descargar descripción](https://github.com/login?return_to=%2Festebansanchezoficial%2Freto-visual-70%2Freleases%2Fdownload%2Funtagged-29a548332a529a37e4b7%2Fdescripcion.txt)
 
 SHA-256 del MP4: `d9fcf95ba1ce632a983d759e4ec486c5ff386f73c80e73e11d9599bf82b5ee07`
 
