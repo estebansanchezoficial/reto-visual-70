@@ -20,4 +20,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
-        run: python3 daily/publish.py reconcile
+        run: |
+          # Verified HTTP 429 on 2026-12-17: Retry-After 1,205,508s.
+          # Do not waste Free-plan requests until the server cooldown expires.
+          if [ "$(date -u +%s)" -lt 1798745707 ]; then
+            echo "Buffer API cooldown is active until 2026-12-31 19:35 UTC; no API request or publication attempt."
+            exit 0
+          fi
+          python3 daily/publish.py reconcile
