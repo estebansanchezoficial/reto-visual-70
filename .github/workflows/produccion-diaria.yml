@@ -108,16 +108,7 @@ jobs:
         run: python daily/cloud.py morning-check
       - name: Crear aviso de revision
         if: steps.mode.outputs.value == 'notify' || (steps.mode.outputs.value == 'prepare' && (github.event_name == 'schedule' || (steps.gate.outputs.allowed == 'true' && inputs.notify_when_ready == true)))
-        env:
-          REVIEW_MODE: ${{ steps.mode.outputs.value }}
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == 'schedule' && "$REVIEW_MODE" == 'prepare' ]]; then
-            review_time=$(TZ=America/Mexico_City date +%H%M)
-            if [[ "$review_time" < '0840' || "$review_time" > '1859' ]]; then
-              exit 0
-            fi
-          fi
-          python daily/cloud.py notify
+        run: python daily/cloud.py notify
       - name: Corregir comparar y volver a avisar el mismo dia
         if: steps.mode.outputs.value == 'correct'
         run: python daily/cloud.py correct

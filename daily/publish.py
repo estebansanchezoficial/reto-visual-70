@@ -170,6 +170,9 @@ def reconcile():
 
 if __name__=='__main__':
     if os.environ.get('GITHUB_REPOSITORY',cloud.REPO)!=cloud.REPO:raise ValueError('Wrong repository')
+    if not cloud.buffer_active():
+        print('Manual TikTok mode: Buffer paused')
+        sys.exit(0)
     if len(sys.argv)>1 and sys.argv[1]=='reconcile':reconcile()
     else:
         tag=os.environ['REVIEW_TAG']

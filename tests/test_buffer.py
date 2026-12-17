@@ -66,10 +66,10 @@ class BufferTests(unittest.TestCase):
             with self.assertRaises(ValueError):publish.payload('Cipher Kevin MacLeod https://creativecommons.org/licenses/by/4.0/',url,None)
         with self.assertRaises(ValueError):publish.payload('missing credit',self.request()['assets'][0]['video']['url'],None)
 
-    def test_exact_approval_dispatches_once_only_when_enabled(self):
+    def test_manual_mode_never_dispatches_even_with_legacy_flag(self):
         cloud=publish.cloud
         video=b'approved-mp4';sha=hashlib.sha256(video).hexdigest()
-        for enabled,status,count in [('true','READY_FOR_REVIEW',1),('false','READY_FOR_REVIEW',0),('true','APPROVED_PENDING_TIKTOK',0)]:
+        for enabled,status,count in [('true','READY_FOR_REVIEW',0),('false','READY_FOR_REVIEW',0),('true','APPROVED_PENDING_TIKTOK',0)]:
             with tempfile.TemporaryDirectory() as tmp:
                 root=Path(tmp);event_path=root/'event.json';tag='rv70-review-2030-01-01-v1'
                 event={'sender':{'login':cloud.OWNER},'comment':{'user':{'login':cloud.OWNER},'body':'APROBAR '+sha,'html_url':'https://github.com/example/comment-1'},'issue':{'number':5,'body':'<!-- '+tag+' -->'}}

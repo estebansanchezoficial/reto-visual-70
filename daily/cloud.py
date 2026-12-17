@@ -8,10 +8,16 @@ from urllib.parse import quote, urlsplit
 REPO='estebansanchezoficial/reto-visual-70'
 OWNER='estebansanchezoficial'
 PREFIX='rv70-review-'
-TERMINAL={'SCHEDULED_USER_REPORTED','SCHEDULED_VERIFIED_TIKTOK','PUBLISHED_VERIFIED_TIKTOK','SUPERSEDED','SCHEDULED_VERIFIED_BUFFER','PUBLISHED_REPORTED_BUFFER','BUFFER_SENT_PENDING_URL'}
+TERMINAL={'PUBLISHED_OWNER_CONFIRMED','SCHEDULED_USER_REPORTED','SCHEDULED_VERIFIED_TIKTOK','PUBLISHED_VERIFIED_TIKTOK','SUPERSEDED','SCHEDULED_VERIFIED_BUFFER','PUBLISHED_REPORTED_BUFFER','BUFFER_SENT_PENDING_URL'}
 ROOT=Path(__file__).resolve().parent.parent
 OUT=ROOT/'output/current'
 NOW=lambda:datetime.now(ZoneInfo('America/Mexico_City'))
+
+def buffer_active():
+    # Require a separate, deliberate opt-in after a successful recovery check.
+    return (os.environ.get('RV70_BUFFER_ENABLED') == 'true'
+            and os.environ.get('RV70_BUFFER_RECOVERED') == 'true'
+            and NOW().timestamp() >= 1798745707)
 
 def gh(*args, payload=None):
     p=subprocess.run(['gh',*args],input=json.dumps(payload) if payload is not None else None,text=True,encoding='utf-8',capture_output=True)
@@ -58,6 +64,8 @@ def review_page(release):
         f"**[VER O DESCARGAR EL VIDEO CON VOZ]({authenticated_asset_url(assets['video.mp4']['browser_download_url'])})**",'',
         'El video está en una entrega privada de revisión. El botón pasa por GitHub para iniciar sesión antes de descargar. Usa **estebansanchezoficial** en Chrome o Safari; estar conectado en GitHub Mobile no conecta automáticamente ese navegador. Si la app intenta abrir el enlace y falla, usa su opción «Abrir en el navegador». No hace falta publicar el borrador ni crear otra cuenta.', '',
         'Si aparece «404», no cambies permisos ni vuelvas a generar el video: comprueba que ese navegador tiene la cuenta propietaria. El archivo descargado se llama video.mp4; esta página indica su versión y hash para distinguirlo de descargas anteriores.','']
+    if record['status']=='PUBLISHED_OWNER_CONFIRMED':
+        lines += [f"Publicado el {record['published_at']} · [Ver en TikTok]({record['tiktok_url']})",'']
     for name,label in [('portada.jpg','Descargar portada'),('descripcion.txt','Descargar descripción')]:
         if name in assets:lines += [f"[{label}]({authenticated_asset_url(assets[name]['browser_download_url'])})",'']
     lines += [f"SHA-256 del MP4: `{record['sha256']}`",'', 'Vuelve al aviso de revisión para copiar su orden APROBAR o pedir CORREGIR. La descarga no aprueba, programa ni publica el video.','']
@@ -210,7 +218,7 @@ def notify():
         record=state(release);tag=release['tag_name']
         if record['status'] in TERMINAL:continue
         existing=issue_for(tag) or next((i for i in issues() if i['number']==record.get('review_issue')),None)
-        auto_enabled=os.environ.get('RV70_BUFFER_ENABLED')=='true' and record.get('music_embedded')
+        auto_enabled=buffer_active() and record.get('music_embedded')
         refresh=existing and record['status']=='READY_FOR_REVIEW' and (record['sha256'] not in existing['body'] or '<!-- access-v2 -->' not in existing['body'] or (auto_enabled and '<!-- buffer-auto-v1 -->' not in existing['body']))
         marker=f'<!-- notice-{NOW().date().isoformat()} -->'
         if existing and record['status'] in ['FAILED_NEEDS_REVIEW','CORRECTION_NEEDS_MANUAL']:
@@ -223,13 +231,13 @@ def notify():
             if record['status'] not in ['READY_FOR_REVIEW','APPROVED_PENDING_TIKTOK']:continue
             comments=api(f"repos/{REPO}/issues/{existing['number']}/comments?per_page=100")
             if marker in existing['body'] or any(marker in c['body'] for c in comments):continue
-            api(f"repos/{REPO}/issues/{existing['number']}/comments",{'body':f"{marker}\nRevisión diaria matutina: esta entrega sigue en {record['status']}. [Abrir revisión vigente y video]({review_url(existing['number'])}). Fecha propuesta: {record['date']}, 19:00 Ciudad de México. Si ya venció, hace falta otra fecha antes de programar. No se ha creado otro video ni se ha publicado."})
+            api(f"repos/{REPO}/issues/{existing['number']}/comments",{'body':f"{marker}\nRevisión diaria matutina: esta entrega sigue en {record['status']}. [Abrir revisión vigente y video]({review_url(existing['number'])}). Fecha propuesta: {record['date']}, 19:00 Ciudad de México. Comprueba el estado en TikTok Studio antes de cargar. Falta el registro de publicación."})
             continue
         url=review_page(release) if record['status']=='READY_FOR_REVIEW' else release['html_url']
         if record['status']=='READY_FOR_REVIEW':
             sha=record['sha256']
             music_notice=('El MP4 ya incluye Cipher — Kevin MacLeod, CC BY 4.0, con crédito en la descripción. Revisa voz y música juntas; no añadas otra pista en TikTok. La mezcla usa -24 dB durante la voz y -20 dB en las pausas, con transiciones suaves.' if record.get('music_embedded') else 'La música nativa se añade en TikTok: Inside Algorithm — Cool Ember Sync, suave (-24 dB), entrada 1 s y salida 2 s. La disponibilidad de la canción debe comprobarse allí.')
-            automatic_notice=('Después de APROBAR se inicia la programación automática en Buffer para la fecha propuesta a las 19:00 Ciudad de México. Recibirás confirmación con ID y fecha tras comprobarla. Si queda menos de 15 minutos, el proceso se detiene para acordar otra fecha. Solo después de aprobar se crea una copia pública del MP4 aprobado para que Buffer pueda leerlo; el borrador de revisión permanece privado.' if os.environ.get('RV70_BUFFER_ENABLED')=='true' and record.get('music_embedded') else 'La conexión de publicación automática todavía no está activa.')
+            automatic_notice=('Después de APROBAR se inicia la programación automática en Buffer para la fecha propuesta a las 19:00 Ciudad de México. Recibirás confirmación con ID y fecha tras comprobarla. Si queda menos de 15 minutos, el proceso se detiene para acordar otra fecha. Solo después de aprobar se crea una copia pública del MP4 aprobado para que Buffer pueda leerlo; el borrador de revisión permanece privado.' if buffer_active() and record.get('music_embedded') else 'Publicación manual en TikTok Studio. Antes de cargar, revisa publicaciones, borradores y cola.')
             auto_marker='<!-- buffer-auto-v1 -->' if auto_enabled else ''
             body=f'''<!-- {tag} -->
 {marker}
@@ -263,11 +271,11 @@ El corrector selecciona ejercicios matemáticos nuevos del catálogo, con tres n
 
 La aprobación registra tu decisión; **no significa que esté programado en TikTok**. {music_notice} Mantener activado «Creado por IA». {automatic_notice}
 
-Después de programarlo realmente, registra el enlace de TikTok con:
+Tras comprobar que el video es público, registra su URL y hora real de CDMX (sustituye ID y fecha):
 
-`REGISTRAR_PROGRAMADO {sha} https://www.tiktok.com/@retovisual70/video/ID`
+`CONFIRMAR_PUBLICO {sha} https://www.tiktok.com/@retovisual70/video/ID AAAA-MM-DDTHH:MM:SS-06:00`
 
-El sistema bloqueará otro video mientras esta entrega siga pendiente. Si la fecha ya pasó, hay que escoger otra fecha antes de programar. Nunca se envía un archivo sin la aprobación de su hash exacto.
+El sistema bloqueará otro video mientras esta entrega siga pendiente. No repitas la carga si ya existe. Nunca se envía un archivo sin la aprobación de su hash exacto.
 
 SHA-256: `{sha}`
 Ejecución: {record.get('run_url','')}
@@ -319,7 +327,7 @@ def remind():
         comments=api(f"repos/{REPO}/issues/{issue['number']}/comments?per_page=100")
         if any(marker in c['body'] for c in comments):continue
         music_step=('La música autorizada ya está integrada; conserva su crédito y el aviso de IA.' if record.get('music_embedded') else 'Añade la música nativa y activa el aviso de IA.')
-        connection_step=('La automatización está habilitada, pero falta confirmar el resultado de esta entrega. Revisa Actions y Buffer; no hagas otra carga.' if os.environ.get('RV70_BUFFER_ENABLED')=='true' and record.get('music_embedded') else 'La conexión automática todavía no está activa. Si ya lo programaste, registra aquí el enlace con la orden indicada arriba.')
+        connection_step=('La automatización está habilitada, pero falta confirmar el resultado de esta entrega. Revisa Actions y Buffer; no hagas otra carga.' if buffer_active() and record.get('music_embedded') else 'Publicación manual. Comprueba la visibilidad pública antes de registrar el enlace y la hora.')
         api(f"repos/{REPO}/issues/{issue['number']}/comments",{'body':f"{marker}\nAviso previo a las 19:00: este archivo está aprobado, pero falta completar la publicación/programación real. {music_step} [Abrir revisión vigente]({review_url(issue['number'])}). Verifica primero que no esté ya programado; no duplicar la carga. {connection_step}"})
 
 def comment():
@@ -335,21 +343,41 @@ def comment():
         gh('release','download',tag,'-R',REPO,'--pattern','video.mp4','--dir',str(folder))
         assert hashlib.sha256((folder/'video.mp4').read_bytes()).hexdigest()==sha
         record.update(status='APPROVED_PENDING_TIKTOK',approval_comment=event['comment']['html_url'])
-        enabled=os.environ.get('RV70_BUFFER_ENABLED')=='true' and record.get('music_embedded')
-        message=('Aprobación registrada para este SHA-256. Iniciaré la programación en Buffer con música integrada, crédito y aviso IA, para las 19:00 Ciudad de México. Recibirás confirmación con ID y fecha solo después de comprobarla; esta recepción todavía no confirma programación.' if enabled else ('Aprobación registrada para este SHA-256. El MP4 ya incluye la música autorizada. **Pendiente conectar y comprobar la programación automática**; conservar aviso de IA y crédito musical. Esta acción todavía no publica ni programa el video.' if record.get('music_embedded') else 'Aprobación registrada para este SHA-256. **Pendiente programar realmente en TikTok** con aviso de IA y música nativa. Esta acción no publica ni programa el video.'))
+        enabled=buffer_active() and record.get('music_embedded')
+        message=('Aprobación registrada para este SHA-256. Iniciaré la programación en Buffer con música integrada, crédito y aviso IA, para las 19:00 Ciudad de México. Recibirás confirmación con ID y fecha solo después de comprobarla; esta recepción todavía no confirma programación.' if enabled else ('Aprobación registrada para este SHA-256. El MP4 ya incluye la música autorizada. **Publicación manual en TikTok Studio**; conservar aviso de IA y crédito musical. Esta acción todavía no publica ni programa el video.' if record.get('music_embedded') else 'Aprobación registrada para este SHA-256. **Pendiente programar realmente en TikTok** con aviso de IA y música nativa. Esta acción no publica ni programa el video.'))
     elif text.startswith('CORREGIR:') and record['status'] in ['READY_FOR_REVIEW','APPROVED_PENDING_TIKTOK','CORRECTION_NEEDS_MANUAL']:
         record.update(status='CORRECTION_REQUESTED',correction_text=text,correction_request_id=event['comment']['id'],correction_source=event['comment']['html_url'],review_issue=event['issue']['number'])
         record.pop('approval_comment',None)
         message='Corrección recibida. Prepararé una nueva versión en la nube y volveré a notificarte en este mismo hilo al terminar, sin esperar a mañana. No se programa sin tu nueva aprobación; si falla o requiere intervención, se avisará el bloqueo.'
-    elif sha and re.fullmatch(rf'REGISTRAR_PROGRAMADO {sha} https://www\.tiktok\.com/@retovisual70/video/\d+',text) and record['status']=='APPROVED_PENDING_TIKTOK':
-        record.update(status='SCHEDULED_USER_REPORTED',tiktok_url=text.split()[-1],scheduled=True,published=False)
-        message='Programación declarada por el propietario y enlace guardado. No se ha verificado su estado directamente en TikTok. Se habilita la preparación siguiente.'
+    elif sha and record['status']=='APPROVED_PENDING_TIKTOK' and record.get('approval_comment'):
+        if not re.fullmatch('[a-f0-9]{64}',sha) or issue_for(tag)['number'] != event['issue']['number']:
+            return
+        if text == f'VERIFICAR_ARCHIVO {sha}':
+            from tempfile import TemporaryDirectory
+            with TemporaryDirectory() as tmp:
+                gh('release','download',tag,'-R',REPO,'--pattern','video.mp4','--dir',tmp)
+                data=(Path(tmp)/'video.mp4').read_bytes()
+                if hashlib.sha256(data).hexdigest()!=sha or len(data)!=record['bytes']:
+                    raise ValueError('Approved MP4 mismatch')
+                print('Verified private MP4',tag,len(data),sha)
+            return
+        if not re.fullmatch(rf'CONFIRMAR_PUBLICO {sha} https://www\.tiktok\.com/@retovisual70/video/[1-9][0-9]{{17,19}} [0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}T[0-9]{{2}}:[0-9]{{2}}:[0-9]{{2}}-06:00',text):
+            return
+        url,stamp=text.split()[-2:]
+        instant=datetime.fromisoformat(stamp)
+        if instant>NOW() or instant.date()<date.fromisoformat(record['date'])-timedelta(days=1):
+            raise ValueError('Invalid publication time')
+        if any(state(r).get('tiktok_url','').split('?')[0].rstrip('/')==url for r in releases()):
+            raise ValueError('Duplicate TikTok URL')
+        record.update(status='PUBLISHED_OWNER_CONFIRMED',tiktok_url=url,published_at=stamp,
+                      publication_comment=event['comment']['html_url'],published=True,scheduled=False)
+        message=f'Publicación pública confirmada por el propietario en TikTok Studio · {stamp} · {url} · SHA-256 {sha}.'
     else:return
     gh('release','edit',tag,'-R',REPO,'--notes',json.dumps(record))
     refreshed=api(f"repos/{REPO}/releases/{release['id']}")
     refresh_review_links(event['issue']['number'],release,refreshed)
     api(f"repos/{REPO}/issues/{event['issue']['number']}/comments",{'body':message})
-    if record['status']=='APPROVED_PENDING_TIKTOK' and os.environ.get('RV70_BUFFER_ENABLED')=='true' and record.get('music_embedded'):
+    if record['status']=='APPROVED_PENDING_TIKTOK' and buffer_active() and record.get('music_embedded'):
         try:gh('workflow','run','buffer-programar.yml','-R',REPO,'--ref','main','-f',f'review_tag={tag}')
         except Exception:
             api(f"repos/{REPO}/issues/{event['issue']['number']}/comments",{'body':'No se pudo iniciar la programación automática. La aprobación se conserva, pero no se confirmó una programación. Revisar Actions y Buffer antes de intervenir; no repetir la carga.'})
@@ -359,7 +387,7 @@ def comment():
         except Exception:
             record.update(status='CORRECTION_NEEDS_MANUAL',correction_block_reason='No se pudo iniciar la ejecución de corrección. Revisar permisos/Actions; no se ha corregido el archivo.')
             gh('release','edit',tag,'-R',REPO,'--notes',json.dumps(record));notify();raise
-    if record['status']=='SCHEDULED_USER_REPORTED':
+    if record['status']=='PUBLISHED_OWNER_CONFIRMED':
         gh('issue','close',str(event['issue']['number']),'-R',REPO)
 
 if __name__=='__main__':
