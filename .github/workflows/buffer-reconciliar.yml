@@ -1,8 +1,5 @@
 name: Reto Visual 70 - Comprobar resultado Buffer sin reenviar
 on:
-  push:
-    paths:
-      - '.github/workflows/buffer-reconciliar.yml'
   schedule:
     - cron: '25 2 * * *' # Once daily; preserve Free-plan API quota.
   workflow_dispatch:
@@ -23,6 +20,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
-        run: |
-          python3 daily/buffer_api.py
-          python3 daily/publish.py reconcile
+        run: python3 daily/publish.py reconcile
