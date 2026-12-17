@@ -19,7 +19,12 @@ def validate(record, now=None):
         raise ValueError('Only final, licensed music mixes can be sent')
     if not record.get('approval_comment') or record.get('scheduled') or record.get('published'):
         raise ValueError('Missing approval or delivery already exists')
-    due=datetime.fromisoformat(record['date']+'T19:00:00').replace(tzinfo=ZoneInfo('America/Mexico_City'))
+    # Allow an explicitly chosen future publication day without changing
+    # the original episode identity or the SHA-bound owner approval.
+    publication_date=os.environ.get('BUFFER_PUBLICATION_DATE','').strip() or record['date']
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',publication_date):
+        raise ValueError('Publication date must be YYYY-MM-DD')
+    due=datetime.fromisoformat(publication_date+'T19:00:00').replace(tzinfo=ZoneInfo('America/Mexico_City'))
     if due < (now or datetime.now(timezone.utc))+timedelta(minutes=15):
         raise ValueError('Less than 15 minutes before target; choose a new date explicitly')
     return due.astimezone(timezone.utc).isoformat().replace('+00:00','Z')
@@ -93,7 +98,7 @@ def send(tag):
     if sha!=record['sha256'] or qa['sha256']!=sha or not qa.get('music_embedded'):
         raise ValueError('Downloaded package does not match exact approved video')
     issue=cloud.issue_for(tag)
-    record.update(review_issue=issue['number'],status='BUFFER_RESERVED',buffer_due_at=due,buffer_channel_id=buffer.CHANNEL_ID,buffer_organization_id=connection['organization_id'])
+    record.update(review_issue=issue['number'],status='BUFFER_RESERVED',buffer_due_at=due,buffer_publication_date=os.environ.get('BUFFER_PUBLICATION_DATE','').strip() or record['date'],buffer_channel_id=buffer.CHANNEL_ID,buffer_organization_id=connection['organization_id'])
     save(tag,record)  # Reserve before making public media or submitting a mutation.
     try:
         delivery=PREFIX+sha
@@ -119,7 +124,7 @@ def send(tag):
         updated=cloud.api(f"repos/{cloud.REPO}/releases/{release['id']}")
         cloud.refresh_review_links(record['review_issue'],release,updated)
         cloud.review_page(updated)
-        notice(record,f"Programación comprobada en Buffer para **{record['date']}, 19:00 Ciudad de México**, @retovisual70. Música integrada, crédito y aviso IA verificados. SHA `{sha}`. Buffer ID `{post['id']}`. Aún no está publicado en TikTok; se comprobará después de la hora prevista.")
+        notice(record,f"Programación comprobada en Buffer para **{record['buffer_publication_date']}, 19:00 Ciudad de México**, @retovisual70. Música integrada, crédito y aviso IA verificados. SHA `{sha}`. Buffer ID `{post['id']}`. Aún no está publicado en TikTok; se comprobará después de la hora prevista.")
         cloud.gh('issue','close',str(record['review_issue']),'-R',cloud.REPO)
     except Exception:
         record['status']='BUFFER_NEEDS_RECONCILIATION'
