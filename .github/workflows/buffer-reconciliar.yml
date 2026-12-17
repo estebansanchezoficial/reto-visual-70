@@ -1,5 +1,8 @@
 name: Reto Visual 70 - Comprobar resultado Buffer sin reenviar
 on:
+  push:
+    paths:
+      - '.github/workflows/buffer-reconciliar.yml'
   schedule:
     - cron: '25 1 * * *'
     - cron: '25 2 * * *'
