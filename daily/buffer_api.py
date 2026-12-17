@@ -3,6 +3,7 @@ import json
 import os
 import urllib.request
 import urllib.error
+import re
 
 CHANNEL_ID = '6ae78a17e29c69a1712b879a'
 USERNAME = 'retovisual70'
@@ -22,12 +23,19 @@ def query(document, variables=None):
     except urllib.error.HTTPError as exc:
         # Expose the HTTP category, never the response body or API key.
         status = exc.code
+        retry = str(exc.headers.get('Retry-After', '')).strip() if exc.headers else ''
+        # Never print quota policy identifiers, tokens, request or response bodies.
+        quota = str(exc.headers.get('RateLimit', '')).strip() if exc.headers else ''
+        window_match = re.search(r'"(15m|24h|30d)"', quota)
+        window = window_match.group(1) if window_match else 'unknown'
+        retry_info = f'; retry-after={retry}s' if status == 429 and retry.isdigit() and len(retry) <= 9 else ''
+        window_info = f'; window={window}' if status == 429 else ''
         reason = ('API key invalid or expired' if status == 401 else
                   'insufficient API permissions' if status == 403 else
                   'rate limit' if status == 429 else
                   'server error' if 500 <= status <= 599 else
                   'HTTP rejection')
-        raise RuntimeError(f'Buffer HTTP {status} ({reason}); inspect credential/permissions and reconcile before retrying') from None
+        raise RuntimeError(f'Buffer HTTP {status} ({reason}){window_info}{retry_info}; inspect credential/permissions and reconcile before retrying') from None
     except (TimeoutError, urllib.error.URLError) as exc:
         raise RuntimeError(f'Buffer transport error ({type(exc).__name__}); reconcile before retrying') from None
     except (ValueError, OSError) as exc:
