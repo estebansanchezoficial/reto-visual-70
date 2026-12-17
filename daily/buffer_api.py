@@ -2,6 +2,7 @@
 import json
 import os
 import urllib.request
+import urllib.error
 
 CHANNEL_ID = '6ae78a17e29c69a1712b879a'
 USERNAME = 'retovisual70'
@@ -18,8 +19,19 @@ def query(document, variables=None):
     try:
         with urllib.request.urlopen(request, timeout=40) as response:
             result = json.load(response)
-    except Exception as exc:
-        raise RuntimeError('Buffer request failed; reconcile before retrying') from None
+    except urllib.error.HTTPError as exc:
+        # Expose the HTTP category, never the response body or API key.
+        status = exc.code
+        reason = ('API key invalid or expired' if status == 401 else
+                  'insufficient API permissions' if status == 403 else
+                  'rate limit' if status == 429 else
+                  'server error' if 500 <= status <= 599 else
+                  'HTTP rejection')
+        raise RuntimeError(f'Buffer HTTP {status} ({reason}); inspect credential/permissions and reconcile before retrying') from None
+    except (TimeoutError, urllib.error.URLError) as exc:
+        raise RuntimeError(f'Buffer transport error ({type(exc).__name__}); reconcile before retrying') from None
+    except (ValueError, OSError) as exc:
+        raise RuntimeError(f'Buffer response/transport error ({type(exc).__name__}); reconcile before retrying') from None
     if result.get('errors'):
         messages = [e.get('message', 'GraphQL error').replace(token, '[redacted]') for e in result['errors']]
         raise RuntimeError('Buffer: '+ '; '.join(messages))
