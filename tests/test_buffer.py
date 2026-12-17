@@ -87,6 +87,27 @@ class BufferTests(unittest.TestCase):
                 self.assertNotIn(token,message)
                 self.assertNotIn('sensitive-response',message)
 
+
+    def test_reconcile_does_not_repoll_already_sent_without_url(self):
+        release={'tag_name':'rv70-review-2026-12-01-v1','created_at':'2026-12-01T00:00:00Z',
+                 'body':json.dumps({'status':'BUFFER_SENT_PENDING_URL','buffer_status':'sent','buffer_post_id':'old-post'})}
+        with patch.object(publish.cloud,'releases',return_value=[release]),patch.object(publish.buffer,'read_post') as read:
+            publish.reconcile()
+            read.assert_not_called()
+
+    def test_reconcile_queries_only_one_newest_pending_post(self):
+        releases=[]
+        for day in ['01','02','03']:
+            releases.append({'tag_name':f'rv70-review-2026-12-{day}-v1',
+                             'created_at':f'2026-12-{day}T00:00:00Z',
+                             'body':json.dumps({'status':'SCHEDULED_VERIFIED_BUFFER',
+                                                'buffer_status':'scheduled','buffer_post_id':'post-'+day})})
+        post={'channelId':buffer_api.CHANNEL_ID,'status':'scheduled','metadata':{'isAiGenerated':True}}
+        with patch.object(publish.cloud,'releases',return_value=releases),patch.object(publish.buffer,'read_post',return_value=post) as read:
+            publish.reconcile()
+            self.assertEqual(read.call_count,1)
+            self.assertEqual(read.call_args.args[0],'post-03')
+
     def test_network_failure_never_retries_a_creation(self):
         with patch.dict(os.environ,{'BUFFER_API_KEY':'test-only-token'}),patch.object(buffer_api.urllib.request,'urlopen',side_effect=TimeoutError) as request:
             with self.assertRaises(RuntimeError):buffer_api.create_post(self.request())
