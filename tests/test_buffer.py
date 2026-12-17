@@ -24,6 +24,19 @@ class BufferTests(unittest.TestCase):
         self.assertEqual(publish.validate(self.record(),datetime(2029,1,1,tzinfo=timezone.utc)),'2030-01-02T01:00:00Z')
         with self.assertRaises(ValueError):publish.validate(self.record(),datetime(2030,1,2,1,tzinfo=timezone.utc))
 
+    def test_expired_approved_video_can_be_explicitly_rescheduled(self):
+        record=self.record()
+        record['date']='2026-12-16'
+        now=datetime(2026,12,17,20,tzinfo=timezone.utc)
+        with self.assertRaises(ValueError):
+            publish.validate(record,now)
+        with patch.dict(os.environ,{'BUFFER_PUBLICATION_DATE':'2026-12-18'}):
+            self.assertEqual(publish.validate(record,now),'2026-12-19T01:00:00Z')
+        with patch.dict(os.environ,{'BUFFER_PUBLICATION_DATE':'bad-date'}):
+            with self.assertRaises(ValueError):publish.validate(record,now)
+        with patch.dict(os.environ,{'BUFFER_PUBLICATION_DATE':'2026-12-16'}):
+            with self.assertRaises(ValueError):publish.validate(record,now)
+
     def request(self,draft=False):
         return publish.payload('Cipher — Kevin MacLeod https://creativecommons.org/licenses/by/4.0/',f'https://github.com/{publish.cloud.REPO}/releases/download/rv70-publish-'+'1'*64+'/video.mp4','2030-01-02T01:00:00Z',draft)
 
