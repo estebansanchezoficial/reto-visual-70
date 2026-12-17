@@ -71,6 +71,22 @@ class BufferTests(unittest.TestCase):
                     dispatched=[c for c in call.call_args_list if c.args[:2]==('workflow','run')]
                     self.assertEqual(len(dispatched),count)
 
+
+    def test_buffer_http_diagnostics_do_not_expose_key_or_response(self):
+        import io
+        from urllib.error import HTTPError
+        for code, expected in [(401,'invalid or expired'),(403,'permissions'),(429,'rate limit'),(503,'server error')]:
+            token='sensitive-test-key'
+            error=HTTPError('https://api.buffer.com',code,'private details',{},io.BytesIO(b'sensitive-response'))
+            with patch.dict(os.environ,{'BUFFER_API_KEY':token}),patch.object(buffer_api.urllib.request,'urlopen',side_effect=error):
+                with self.assertRaises(RuntimeError) as caught:
+                    buffer_api.query('query { account { id } }')
+                message=str(caught.exception)
+                self.assertIn(str(code),message)
+                self.assertIn(expected,message)
+                self.assertNotIn(token,message)
+                self.assertNotIn('sensitive-response',message)
+
     def test_network_failure_never_retries_a_creation(self):
         with patch.dict(os.environ,{'BUFFER_API_KEY':'test-only-token'}),patch.object(buffer_api.urllib.request,'urlopen',side_effect=TimeoutError) as request:
             with self.assertRaises(RuntimeError):buffer_api.create_post(self.request())
