@@ -296,7 +296,13 @@ Ejecución: {record.get('run_url','')}
 def morning_check():
     """Check persisted production QA before review; never generate or approve."""
     day=NOW().date().isoformat()
-    current=[r for r in releases() if state(r)['date']==day and state(r)['status']!='SUPERSEDED']
+    packages=releases()
+    if not any(state(r)['date']==day for r in packages):
+        pending=[r for r in packages if state(r)['date']<day and state(r)['status']=='APPROVED_PENDING_TIKTOK' and state(r).get('approval_comment')]
+        if len(pending)==1:
+            print('::warning::Production blocked by approved delivery', pending[0]['tag_name'])
+            return
+    current=[r for r in packages if state(r)['date']==day and state(r)['status']!='SUPERSEDED']
     assert len(current)==1, 'Morning check: missing or ambiguous delivery for '+day
     release=current[0];record=state(release)
     allowed={'READY_FOR_REVIEW','APPROVED_PENDING_TIKTOK'} | TERMINAL
@@ -338,6 +344,8 @@ def comment():
     if not match:return
     tag=match.group(1);release=next(r for r in releases() if r['tag_name']==tag);record=state(release)
     text=event['comment']['body'].strip();sha=record.get('sha256')
+    if record.get('review_issue',event['issue']['number']) != event['issue']['number']:
+        return
     if text==f'APROBAR {sha}' and sha and record['status']=='READY_FOR_REVIEW':
         folder=ROOT/'output/approval-check';folder.mkdir(parents=True,exist_ok=True)
         gh('release','download',tag,'-R',REPO,'--pattern','video.mp4','--dir',str(folder))
@@ -350,7 +358,7 @@ def comment():
         record.pop('approval_comment',None)
         message='Corrección recibida. Prepararé una nueva versión en la nube y volveré a notificarte en este mismo hilo al terminar, sin esperar a mañana. No se programa sin tu nueva aprobación; si falla o requiere intervención, se avisará el bloqueo.'
     elif sha and record['status']=='APPROVED_PENDING_TIKTOK' and record.get('approval_comment'):
-        if not re.fullmatch('[a-f0-9]{64}',sha) or issue_for(tag)['number'] != event['issue']['number']:
+        if not re.fullmatch('[a-f0-9]{64}',sha) or not any(i['number']==event['issue']['number'] and f'<!-- {tag} -->' in i['body'] for i in issues()):
             return
         if text == f'VERIFICAR_ARCHIVO {sha}':
             from tempfile import TemporaryDirectory
@@ -367,7 +375,7 @@ def comment():
         instant=datetime.fromisoformat(stamp)
         if instant>NOW() or instant.date()<date.fromisoformat(record['date'])-timedelta(days=1):
             raise ValueError('Invalid publication time')
-        if any(state(r).get('tiktok_url','').split('?')[0].rstrip('/')==url for r in releases()):
+        if any((state(r).get('tiktok_url') or '').split('?')[0].rstrip('/')==url for r in releases()):
             raise ValueError('Duplicate TikTok URL')
         record.update(status='PUBLISHED_OWNER_CONFIRMED',tiktok_url=url,published_at=stamp,
                       publication_comment=event['comment']['html_url'],published=True,scheduled=False)

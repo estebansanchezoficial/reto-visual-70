@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
+      - name: Respetar la espera del servidor antes de cualquier consulta
+        run: test "$(date -u +%s)" -ge 1798745707
       - uses: actions/checkout@v4
       - name: Comprobar limites de aprobacion y envio
         run: python3 -m unittest discover -s tests -p test_buffer.py
@@ -28,6 +30,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Respetar la espera del servidor antes de cualquier consulta
+        run: test "$(date -u +%s)" -ge 1798745707
       - uses: actions/checkout@v4
       - name: Instalar FFmpeg si falta
         if: inputs.mode == 'technical-draft'

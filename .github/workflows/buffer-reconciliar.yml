@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   comprobar:
-    if: github.repository == 'estebansanchezoficial/reto-visual-70' && github.event.repository.private == false && vars.RV70_BUFFER_ENABLED == 'true'
+    if: github.repository == 'estebansanchezoficial/reto-visual-70' && github.event.repository.private == false && vars.RV70_BUFFER_ENABLED == 'true' && vars.RV70_BUFFER_RECOVERED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -19,6 +19,8 @@ jobs:
       - name: Consultar estado y avisar solo cambios accionables
         env:
           GH_TOKEN: ${{ github.token }}
+          RV70_BUFFER_RECOVERED: ${{ vars.RV70_BUFFER_RECOVERED }}
+          RV70_BUFFER_ENABLED: ${{ vars.RV70_BUFFER_ENABLED }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
         run: |
           # Verified HTTP 429 on 2026-12-17: Retry-After 1,205,508s.

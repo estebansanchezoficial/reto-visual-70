@@ -18,7 +18,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   programar:
-    if: github.repository == 'estebansanchezoficial/reto-visual-70' && github.event.repository.private == false && vars.RV70_BUFFER_ENABLED == 'true'
+    if: github.repository == 'estebansanchezoficial/reto-visual-70' && github.event.repository.private == false && vars.RV70_BUFFER_ENABLED == 'true' && vars.RV70_BUFFER_RECOVERED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -28,6 +28,7 @@ jobs:
       - name: Validar aprobacion reservar y programar una vez
         env:
           GH_TOKEN: ${{ github.token }}
+          RV70_BUFFER_RECOVERED: ${{ vars.RV70_BUFFER_RECOVERED }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           RV70_BUFFER_ENABLED: ${{ vars.RV70_BUFFER_ENABLED }}
           REVIEW_TAG: ${{ inputs.review_tag }}

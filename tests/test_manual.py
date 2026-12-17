@@ -17,7 +17,7 @@ class Manual(unittest.TestCase):
         def run(*args):
             if args[:2]==('release','download'):(Path(args[-1])/'video.mp4').write_bytes(video)
             if args[:2]==('release','edit'):changes.append(json.loads(args[-1]))
-        with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,GITHUB_EVENT_PATH=d+'/event'),patch.object(cloud,'releases',return_value=rows),patch.object(cloud,'issue_for',return_value=event['issue']),patch.object(cloud,'api'),patch.object(cloud,'refresh_review_links'),patch.object(cloud,'gh',side_effect=run):
+        with tempfile.TemporaryDirectory() as d,patch.dict(os.environ,GITHUB_EVENT_PATH=d+'/event'),patch.object(cloud,'releases',return_value=rows),patch.object(cloud,'issues',return_value=[event['issue']]),patch.object(cloud,'api'),patch.object(cloud,'refresh_review_links'),patch.object(cloud,'gh',side_effect=run):
             Path(d+'/event').write_text(json.dumps(event))
             cloud.comment()
         return changes
@@ -30,3 +30,10 @@ class Manual(unittest.TestCase):
         with self.assertRaises(ValueError):self.apply(cmd,True)
         for invalid in [cmd.replace(self.sha,'f'*64),cmd.replace('retovisual70','other'),f'REGISTRAR_PROGRAMADO {self.sha} {self.url}']:
             self.assertEqual(self.apply(invalid),[])
+
+    def test_pending_does_not_generate(self):
+        row={'tag_name':'rv70-review-2026-01-01-v1','body':json.dumps(dict(date='2026-01-01',status='APPROVED_PENDING_TIKTOK',approval_comment='approved'))}
+        with patch.object(cloud,'releases',return_value=[row]),patch.object(cloud,'gh') as gh,patch.object(cloud,'api',return_value={'private':False}):
+            cloud.morning_check()
+            cloud.prepare()
+            gh.assert_not_called()
