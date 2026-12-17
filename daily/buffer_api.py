@@ -3,7 +3,6 @@ import json
 import os
 import urllib.request
 import urllib.error
-import re
 
 CHANNEL_ID = '6ae78a17e29c69a1712b879a'
 USERNAME = 'retovisual70'
@@ -25,9 +24,9 @@ def query(document, variables=None):
         status = exc.code
         retry = str(exc.headers.get('Retry-After', '')).strip() if exc.headers else ''
         # Never print quota policy identifiers, tokens, request or response bodies.
-        quota = str(exc.headers.get('RateLimit', '')).strip() if exc.headers else ''
-        window_match = re.search(r'"(15m|24h|30d)"', quota)
-        window = window_match.group(1) if window_match else 'unknown'
+        # RateLimit may list multiple windows, not necessarily the exhausted one.
+        # Retry-After is the authoritative reset duration for a HTTP 429.
+        window = 'not-confirmed'
         retry_info = f'; retry-after={retry}s' if status == 429 and retry.isdigit() and len(retry) <= 9 else ''
         window_info = f'; window={window}' if status == 429 else ''
         reason = ('API key invalid or expired' if status == 401 else
