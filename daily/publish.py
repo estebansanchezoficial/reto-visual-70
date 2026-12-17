@@ -129,9 +129,19 @@ def send(tag):
 
 
 def reconcile():
+    # A sent post without an externalLink will not gain a publication URL
+    # through repeated identical API reads. Keep it for manual verification.
+    # Process at most one unresolved delivery per scheduled run to conserve
+    # the shared Free-plan monthly request quota.
+    candidates=[]
     for release in cloud.releases():
         record=cloud.state(release)
         if not record.get('buffer_post_id') or record['status']=='PUBLISHED_REPORTED_BUFFER':continue
+        if record['status']=='BUFFER_SENT_PENDING_URL' and record.get('buffer_status')=='sent':
+            continue
+        candidates.append(release)
+    for release in sorted(candidates,key=lambda r:r.get('created_at',''),reverse=True)[:1]:
+        record=cloud.state(release)
         previous=record.get('buffer_status')
         post=buffer.read_post(record['buffer_post_id'])
         if post['channelId']!=buffer.CHANNEL_ID or post.get('metadata',{}).get('isAiGenerated') is not True:
