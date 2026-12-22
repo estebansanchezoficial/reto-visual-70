@@ -31,9 +31,9 @@ class Manual(unittest.TestCase):
         for invalid in [cmd.replace(self.sha,'f'*64),cmd.replace('retovisual70','other'),f'REGISTRAR_PROGRAMADO {self.sha} {self.url}']:
             self.assertEqual(self.apply(invalid),[])
 
-    def test_pending_does_not_generate(self):
+    def test_incomplete_prior_record_blocks_and_cannot_mask_missing_today(self):
         row={'tag_name':'rv70-review-2026-01-01-v1','body':json.dumps(dict(date='2026-01-01',status='APPROVED_PENDING_TIKTOK',approval_comment='approved'))}
         with patch.object(cloud,'releases',return_value=[row]),patch.object(cloud,'gh') as gh,patch.object(cloud,'api',return_value={'private':False}):
-            cloud.morning_check()
+            with self.assertRaises(AssertionError):cloud.morning_check()
             cloud.prepare()
             gh.assert_not_called()

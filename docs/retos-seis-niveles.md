@@ -31,8 +31,8 @@ Las preguntas tienen tres opciones. Se comprueban el resultado, los datos, la re
 
 ## Operación
 
-- Una entrega sin resolver impide abrir otra. Antes de generar, identifica la revisión vigente en GitHub.
+- Una entrega anterior con archivos verificados puede seguir pendiente de aprobación o confirmación pública sin bloquear la fecha siguiente. Una reserva técnica incompleta sí requiere revisión. Antes de generar, identifica la revisión vigente en GitHub.
 - Para aprobar o corregir, usa el comando de la revisión. Toda modificación requiere otro SHA-256.
 - La aprobación mantiene la publicación manual. Conserva la música integrada, la atribución y la declaración de IA.
-- Tras comprobar la visibilidad pública en TikTok Studio, usa el comando CONFIRMAR_PUBLICO de la revisión con la URL y la hora de publicación. La programación por sí sola mantiene la cola pendiente.
+- Tras comprobar la visibilidad pública en TikTok Studio, usa el comando CONFIRMAR_PUBLICO de la revisión con la URL y la hora de publicación. La programación deja abierta únicamente la entrega correspondiente. No acredita publicación.
 - El modo de prueba de la rama qa/retos-seis-niveles genera un MP4 temporal sin publicar, adjuntar ni modificar entregas. La prueba completa se ejecuta en un repositorio público con el ejecutor estándar.

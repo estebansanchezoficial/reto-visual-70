@@ -112,9 +112,40 @@ def target_date():
     )
     return selected.isoformat()
 
+REVIEW_ASSETS={'video.mp4','portada.jpg','descripcion.txt','verificacion-final.json',
+               'plan.json','comparison.json','music.json'}
+WAITING={'READY_FOR_REVIEW','APPROVED_PENDING_TIKTOK'}
+
+def can_prepare(current, day, repair_tag=None):
+    """Allow an older completed render without inferring a publication."""
+    pending_dates=set()
+    for release in current:
+        record=state(release)
+        status=record.get('status')
+        previous=record.get('date')
+        tag=release.get('tag_name','')
+        if repair_tag and tag==repair_tag:
+            continue  # caller checks failed status and empty assets
+        if previous==day or tag.startswith(PREFIX+day+'-'):
+            return False
+        if status in TERMINAL:
+            continue
+        if status not in WAITING or not previous or previous>=day or previous in pending_dates:
+            return False
+        if not re.fullmatch(PREFIX+re.escape(previous)+r'-v[1-9][0-9]*',tag):
+            return False
+        if not re.fullmatch(r'[0-9a-f]{64}',record.get('sha256') or ''):
+            return False
+        if not REVIEW_ASSETS <= {a['name'] for a in release.get('assets',[])}:
+            return False
+        if status=='APPROVED_PENDING_TIKTOK' and not record.get('approval_comment'):
+            return False
+        pending_dates.add(previous)
+    return True
+
 def gate():
-    current=releases();tag=PREFIX+target_date()+'-v1'
-    allowed=not any(state(r)['status'] not in TERMINAL or r['tag_name']==tag for r in current)
+    day=target_date()
+    allowed=can_prepare(releases(),day)
     with Path(os.environ['GITHUB_OUTPUT']).open('a') as output:output.write(f'allowed={str(allowed).lower()}\n')
     print('New generation allowed:',allowed)
 
@@ -168,14 +199,12 @@ def prepare(repair=False):
     if repair:
         reserved=next((r for r in current if r['tag_name']==tag),None)
         assert reserved and state(reserved)['status']=='FAILED_NEEDS_REVIEW' and not reserved['assets'], 'Repair requires a reviewed failed reservation with no uploaded assets'
-        assert all(r['tag_name']==tag or state(r)['status'] in TERMINAL for r in current)
+        assert can_prepare(current,day,repair_tag=tag)
         record['manual_repair_run']=os.environ.get('RUN_URL')
         gh('release','edit',tag,'-R',REPO,'--notes',json.dumps(record))
     else:
-        # Keep one package until scheduling is explicitly reported. No backlog/retries.
-        if any(state(r)['status'] not in TERMINAL for r in current):
-            print('Existing unresolved package: no generation or retry.');return
-        if any(r['tag_name']==tag for r in current):print('Date already reserved.');return
+        if not can_prepare(current,day):
+            print('Date reserved or unresolved technical state. No generation or retry.');return
         gh('release','create',tag,'-R',REPO,'--draft','--target','main','--title',f'Reto Visual 70 — revisión {day}','--notes',json.dumps(record))
     deliver(tag,record,content_history())
 
@@ -220,6 +249,9 @@ def notify():
     for release in releases():
         record=state(release);tag=release['tag_name']
         if record['status'] in TERMINAL:continue
+        # Keep historical reviews and approval records, without daily reminder storms.
+        if record['status'] in WAITING and record['date']<NOW().date().isoformat() and record.get('date')!=os.environ.get('GENERATION_DATE') and not os.environ.get('CORRECTION_TAG'):
+            continue
         existing=issue_for(tag) or next((i for i in issues() if i['number']==record.get('review_issue')),None)
         auto_enabled=buffer_active() and record.get('music_embedded')
         refresh=existing and record['status']=='READY_FOR_REVIEW' and (record['sha256'] not in existing['body'] or '<!-- access-v2 -->' not in existing['body'] or (auto_enabled and '<!-- buffer-auto-v1 -->' not in existing['body']))
@@ -231,10 +263,10 @@ def notify():
                 api(f"repos/{REPO}/issues/{existing['number']}/comments",{'body':f"{attention}\nNo se pudo completar la corrección: {record.get('correction_block_reason','falló la ejecución técnica; revisar Actions')}. Se conserva la versión anterior y se bloquea cualquier aprobación/programación. No habrá reintento automático. Ejecución: {os.environ.get('RUN_URL','')}"})
             continue
         if existing and not refresh:
-            if record['status'] not in ['READY_FOR_REVIEW','APPROVED_PENDING_TIKTOK']:continue
+            if record['status']!='READY_FOR_REVIEW' or record['date']!=NOW().date().isoformat():continue
             comments=api(f"repos/{REPO}/issues/{existing['number']}/comments?per_page=100")
             if marker in existing['body'] or any(marker in c['body'] for c in comments):continue
-            api(f"repos/{REPO}/issues/{existing['number']}/comments",{'body':f"{marker}\nRevisión diaria matutina: esta entrega sigue en {record['status']}. [Abrir revisión vigente y video]({review_url(existing['number'])}). Fecha propuesta: {record['date']}, 19:00 Ciudad de México. Comprueba el estado en TikTok Studio antes de cargar. Falta el registro de publicación."})
+            api(f"repos/{REPO}/issues/{existing['number']}/comments",{'body':f"{marker}\n@{OWNER} · [Revisar el video de hoy]({review_url(existing['number'])}). Si apruebas esta versión, comenta `APROBAR {record['sha256']}`. La publicación sigue siendo manual."})
             continue
         url=review_page(release) if record['status']=='READY_FOR_REVIEW' else release['html_url']
         if record['status']=='READY_FOR_REVIEW':
@@ -278,7 +310,7 @@ Tras comprobar que el video es público, registra su URL y hora real de CDMX (su
 
 `CONFIRMAR_PUBLICO {sha} https://www.tiktok.com/@retovisual70/video/ID AAAA-MM-DDTHH:MM:SS-06:00`
 
-El sistema bloqueará otro video mientras esta entrega siga pendiente. No repitas la carga si ya existe. Nunca se envía un archivo sin la aprobación de su hash exacto.
+La siguiente fecha se prepara de forma independiente. No repitas la carga si ya existe. Nunca se envía un archivo sin la aprobación de su hash exacto.
 
 SHA-256: `{sha}`
 Ejecución: {record.get('run_url','')}
@@ -300,11 +332,6 @@ def morning_check():
     """Check persisted production QA before review; never generate or approve."""
     day=NOW().date().isoformat()
     packages=releases()
-    if not any(state(r)['date']==day for r in packages):
-        pending=[r for r in packages if state(r)['date']<day and state(r)['status']=='APPROVED_PENDING_TIKTOK' and state(r).get('approval_comment')]
-        if len(pending)==1:
-            print('::warning::Production blocked by approved delivery', pending[0]['tag_name'])
-            return
     current=[r for r in packages if state(r)['date']==day and state(r)['status']!='SUPERSEDED']
     assert len(current)==1, 'Morning check: missing or ambiguous delivery for '+day
     release=current[0];record=state(release)
@@ -319,7 +346,7 @@ def morning_check():
     else:
         assert record.get('duration_seconds')==106 and record.get('procedure_version')==1, 'Morning check: unexpected video format'
     assert record.get('music_embedded') is True, 'Morning check: embedded music unverified'
-    required={'video.mp4','portada.jpg','descripcion.txt','verificacion-final.json','plan.json','comparison.json','music.json'}
+    required=REVIEW_ASSETS
     assert required <= {a['name'] for a in release.get('assets',[])}, 'Morning check: incomplete production assets'
     print('Morning delivery verified:',day,record['status'],record['sha256'])
 
@@ -330,9 +357,10 @@ def failure_notice():
     marker=f'<!-- rv70-cloud-failure-{NOW().date().isoformat()} -->'
     if any(marker in i['body'] for i in issues()):return
     url=os.environ.get('RUN_URL',f'https://github.com/{REPO}/actions')
-    api(f'repos/{REPO}/issues',{'title':'Atención: fallo de producción en nube · Reto Visual 70','body':f'{marker}\nLa ejecución no terminó correctamente. [Revisar el fallo]({url}). No se programó un video. Los respaldos solo pueden preparar si no existe reserva ni otra entrega pendiente. Una reserva fallida requiere reconciliación antes de intervenir.','assignees':[OWNER]})
+    api(f'repos/{REPO}/issues',{'title':'Atención: fallo de producción en nube · Reto Visual 70','body':f'{marker}\nLa ejecución no terminó correctamente. [Revisar el fallo]({url}). No se programó un video. Los respaldos verifican la reserva de la fecha y los bloqueos técnicos. Una reserva fallida requiere reconciliación antes de intervenir.','assignees':[OWNER]})
 
 def remind():
+    if NOW().hour>=19:return
     for release in releases():
         record=state(release)
         if record['status']!='APPROVED_PENDING_TIKTOK' or record['date']!=NOW().date().isoformat():continue
@@ -340,10 +368,13 @@ def remind():
         if not issue:continue
         marker=f"<!-- publish-reminder-{record['date']} -->"
         comments=api(f"repos/{REPO}/issues/{issue['number']}/comments?per_page=100")
-        if any(marker in c['body'] for c in comments):continue
+        if any(marker in c['body'] or
+               (c.get('user',{}).get('login')==OWNER and 'Programación verificada' in c['body']
+                and 'TikTok Studio' in c['body'] and record['date'] in c['body'])
+               for c in comments):continue
         music_step=('La música autorizada ya está integrada; conserva su crédito y el aviso de IA.' if record.get('music_embedded') else 'Añade la música nativa y activa el aviso de IA.')
         connection_step=('La automatización está habilitada, pero falta confirmar el resultado de esta entrega. Revisa Actions y Buffer; no hagas otra carga.' if buffer_active() and record.get('music_embedded') else 'Publicación manual. Comprueba la visibilidad pública antes de registrar el enlace y la hora.')
-        api(f"repos/{REPO}/issues/{issue['number']}/comments",{'body':f"{marker}\nAviso previo a las 19:00: este archivo está aprobado, pero falta completar la publicación/programación real. {music_step} [Abrir revisión vigente]({review_url(issue['number'])}). Verifica primero que no esté ya programado; no duplicar la carga. {connection_step}"})
+        api(f"repos/{REPO}/issues/{issue['number']}/comments",{'body':f"{marker}\nAviso previo a las 19:00: este archivo está aprobado, y aún no consta una confirmación de publicación. {music_step} [Abrir revisión vigente]({review_url(issue['number'])}). Verifica primero que no esté ya programado; no duplicar la carga. {connection_step}"})
 
 def comment():
     event=json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
