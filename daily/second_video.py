@@ -173,7 +173,7 @@ def main(filename='reto-visual-70-video-002-color-v1-final.mp4'):
     narration=json.loads((OUT/'narracion.json').read_text(encoding='utf-8'))
     motion.N=DURATION*30;rows=motion.controls(wave,narration['sentences'])
     for row in rows:
-        t=row['t'];row['blink']=max(pulse(t,c) for c in [1.27,4.34,8.36,12.4,17.3,22.7,28.4,32.6,37.2,42.5,48.4,52.6,57.8,63.4,68.2]+[73.4,78.2,83.4,88.2,93.4,98.2,103.4] if c<DURATION)
+        t=row['t'];row['blink']=max(pulse(t,c) for c in [1.27,4.34,8.36,12.4,17.3,22.7,28.4,32.6,37.2,42.5,48.4,52.6,57.8,63.4,68.2]+[73.4,78.2,83.4,88.2,93.4,98.2,103.4]+list(range(108,DURATION,5)) if c<DURATION)
         row['brow']=sum(.23*math.exp(-.5*((t-c)/.35)**2) for c in [1.,14.5,20.5,34.5,40.5,55.5,61.5,67.])
     started=time.monotonic();round_cache={};face_cache={};saved=[]
     proc=subprocess.Popen(['ffmpeg','-v','error','-n','-f','rawvideo','-pix_fmt','rgb24','-s','720x1280','-r','30','-i','pipe:0','-i',str(wav),'-vf','scale=1080:1920:flags=lanczos,setsar=1','-c:v','libx264','-threads','2','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-t',str(DURATION),'-movflags','+faststart',str(dest)],stdin=subprocess.PIPE)

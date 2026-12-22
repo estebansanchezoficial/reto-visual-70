@@ -85,7 +85,14 @@ def validate(data):
             assert r['procedure_steps']==procedure.worked(r)
             assert r['end']-r['procedure_start']==procedure.SECONDS
     if data.get('procedure_version'):
-        assert data['duration_seconds']==106 and data['rounds'][-1]['end']==102
+        if data['procedure_version']==2:
+            levels=tuple(r['level'] for r in data['rounds'])
+            assert len(levels)==3 and data['rounds'][0]['start']==6
+            assert levels==catalog.league.WEEK[int(data['family'].split('_')[-1])][2]
+            assert all(r['answer']-r['start']==catalog.league.SECONDS[r['level']-1] for r in data['rounds'])
+            assert data['duration_seconds']==catalog.league.duration(levels)==data['rounds'][-1]['end']+4
+        else:
+            assert data['duration_seconds']==106 and data['rounds'][-1]['end']==102
         assert all(a['end']==b['start'] for a,b in zip(data['rounds'],data['rounds'][1:]))
 
 def state(t):
@@ -118,9 +125,10 @@ def board(i,phase,count):
     video.text(d,(360,126),'3 RONDAS · ELIGE A, B O C',28,'#cfdfef')
     d.rounded_rectangle(video.PANEL,radius=15,fill='#12335b')
     d.rounded_rectangle((103,976,619,1116 if phase=='answer' else 1049),radius=17,fill='#062552')
+    modern=DATA.get('catalog_version')==2
     if phase=='intro':
         video.text(d,(360,642),'ACEPTA EL RETO',30,'#ffdb36')
-        fit(d,(360,735),'TRES NIVELES DE DIFICULTAD' if DATA.get('catalog_version') else {'arithmetic':'NÚMEROS EN ACCIÓN','vowels':'OBSERVA CADA PALABRA','pattern':'DESCUBRE EL PATRÓN'}[family],31,width=380)
+        fit(d,(360,735),DATA.get('hook','TRES NIVELES DE DIFICULTAD') if DATA.get('catalog_version') else {'arithmetic':'NÚMEROS EN ACCIÓN','vowels':'OBSERVA CADA PALABRA','pattern':'DESCUBRE EL PATRÓN'}[family],31,width=380)
         video.text(d,(360,809),'PIENSA · ELIGE · COMPRUEBA',23)
         video.text(d,(360,875),'A · B · C',43,'#ffdb36')
         video.text(d,(360,991),'Cada solución se explica completa.',26)
@@ -132,16 +140,22 @@ def board(i,phase,count):
         video.text(d,(360,991),'Escribe tu resultado en comentarios.',27)
     elif phase.startswith('procedure'):
         r=DATA['rounds'][i];step=int(phase[-1])-1;worked=r['procedure_steps'][step]
-        fit(d,(360,632),f"NIVEL {i+1} · {r['difficulty']}",22,width=380,color='#ffdb36')
+        fit(d,(360,632),f"NIVEL {r['level']} · {r['difficulty']}",22,width=380,color='#ffdb36')
         fit(d,(360,674),procedure.TITLE,25,width=380)
         video.text(d,(360,722),f'PASO {step+1} DE 3',24,'#48dce2')
         for line_no,line in enumerate(worked['lines']):fit(d,(360,767+30*line_no),line,27,width=380)
         fit(d,(360,878),worked['calculation'],36,width=380,color='#ffdb36')
-        fit(d,(360,991),f"ASÍ LLEGAMOS A: {r['next']}",28,width=470,color='#ffdb36')
+        if modern:
+            from league_art import animate
+            animate(d,r,step,count,fit)
+        else:fit(d,(360,991),f"ASÍ LLEGAMOS A: {r['next']}",28,width=470,color='#ffdb36')
     else:
         r=DATA['rounds'][i];answer=phase=='answer'
-        label=f"NIVEL {i+1} · {r['difficulty']}" if DATA.get('catalog_version') else f'RONDA {i+1}'
+        label=f"NIVEL {r['level']} · {r['difficulty']}" if DATA.get('catalog_version') else f'RONDA {i+1}'
         video.text(d,(171,632),label,20,'#ffdb36','lt')
+        if modern and not answer:
+            width=round(380*count/catalog.league.SECONDS[r['level']-1])
+            d.rectangle((170,658,170+width,661),fill='#48dce2')
         if not answer:video.text(d,(550,630),str(count),27,'#ffdb36','rt')
         video.text(d,(360,669),'SOLUCIÓN' if answer else ('HALLA LA RESPUESTA' if DATA.get('catalog_version') else TITLES[family]),25)
         if DATA.get('catalog_version'):

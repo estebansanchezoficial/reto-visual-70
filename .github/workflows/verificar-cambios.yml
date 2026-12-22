@@ -29,3 +29,26 @@ jobs:
         run: |
           python -m pip check
           python -m unittest discover -s tests
+      - name: Prueba aislada de imagen, voz, música y MP4 (sin entregar)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/qa/retos-seis-niveles'
+        env:
+          OMP_NUM_THREADS: '2'
+          OPENBLAS_NUM_THREADS: '2'
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          python daily/prepare_models.py
+          python daily/generate.py --date 2026-12-23
+          python - <<'PY'
+          import hashlib,json,pathlib
+          folder=pathlib.Path('output/current')
+          qa=json.loads((folder/'verificacion-final.json').read_text())
+          assert qa['duration']==116 and qa['status']=='PASS_PENDING_USER_APPROVAL'
+          assert qa['music_embedded'] and qa['decoded_video_frames_unchanged']
+          assert qa['sha256']==hashlib.sha256((folder/'video.mp4').read_bytes()).hexdigest()
+          assert not qa['published'] and not qa['scheduled']
+          print('MP4 QA OK',qa['frames'],qa['duration'],qa['sha256'])
+          PY

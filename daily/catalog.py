@@ -3,7 +3,7 @@ from pathlib import Path
 from fractions import Fraction
 from math import comb, factorial, isqrt
 import hashlib, json
-import visual_puzzles
+import visual_puzzles, league
 
 PATH = Path(__file__).with_name('puzzle-catalog.json')
 LEVELS = ['BÁSICO', 'INTERMEDIO', 'AVANZADO']
@@ -14,6 +14,7 @@ def value(number):
 
 def solve(kind, p):
     """Exact arithmetic; no eval, remote model or floating point answer keys."""
+    if kind=='league':return league.solution(p)
     if kind == 'linear': return Fraction(p['b']-p['c'], p['a'])
     if kind == 'quadratic':
         discriminant=p['a']**2+4*p['constant']
@@ -55,7 +56,11 @@ def exercise_key(r):
 
 def validate_round(r):
     assert r['next']==value(solve(r['kind'],r['params'])), 'Incorrect catalog answer'
-    assert r['level'] in [1,2,3] and r['difficulty']==LEVELS[r['level']-1]
+    if r['kind']=='league':
+        expected=league.make(r['params']['topic'],r['params']['index'],r['level'])
+        assert all(r[key]==v for key,v in expected.items()), 'Inconsistent league puzzle'
+    else:
+        assert r['level'] in [1,2,3] and r['difficulty']==LEVELS[r['level']-1]
     assert len(r['choices'])==3 and len(set(r['choices']))==3
     assert r['choices'][r['correct']]==r['next']
     assert 1<=len(r['question_lines'])<=4 and max(map(len,r['question_lines']))<=38
@@ -76,6 +81,11 @@ def load():
     return bank
 
 def select(history, rejected_family=None, day=None):
+    if day and str(day)>=league.START:
+        return league.select(history,rejected_family,str(day))
+    return select_legacy(history,rejected_family,day)
+
+def select_legacy(history,rejected_family=None,day=None):
     used_ids={r.get('catalog_id') for h in history for r in h.get('rounds',[])}
     used_keys={exercise_key(r) for h in history for r in h.get('rounds',[])}
     # Every presented/rejected version counts. Avoid the most recent five topics.

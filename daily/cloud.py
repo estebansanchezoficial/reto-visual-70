@@ -204,6 +204,9 @@ def deliver(tag,record,history,rejected_family=None):
         record.update(family=plan['family'],revision=plan['revision'],status='READY_FOR_REVIEW',sha256=qa['sha256'],bytes=qa['bytes'],music_embedded=qa.get('music_embedded',False),music=qa.get('music'),run_url=os.environ.get('RUN_URL'))
         if plan.get('catalog_version'):
             record.update(catalog_version=plan['catalog_version'],pack_id=plan['pack_id'],topic_title=plan['topic_title'],catalog_ids=[r['catalog_id'] for r in plan['rounds']])
+        if plan.get('catalog_version')==2:
+            record['levels']=[r['level'] for r in plan['rounds']]
+            record['level_names']=', '.join(r['difficulty'].lower() for r in plan['rounds'])
         record.update(duration_seconds=qa['duration'],procedure_version=plan.get('procedure_version',0))
         gh('release','edit',tag,'-R',REPO,'--notes',json.dumps(record))
         print(json.dumps(record))
@@ -245,7 +248,7 @@ def notify():
 {auto_marker}
 **Versión vigente: v{record.get('revision',1)} · Dinámica: {record.get('topic_title') or {'arithmetic':'cálculos','vowels':'vocales en palabras','pattern':'secuencias de figuras','color':'memoria de colores'}.get(record.get('family','color'),record.get('family'))}**
 
-{('Catálogo original en español · niveles básico, intermedio y avanzado · respuesta y explicación al final de cada nivel · ejercicios: '+', '.join(record['catalog_ids'])) if record.get('catalog_version') else ''}
+{('Catálogo original en español · niveles '+record.get('level_names','básico, intermedio y avanzado')+' · respuesta y explicación al final de cada nivel · ejercicios: '+', '.join(record['catalog_ids'])) if record.get('catalog_version') else ''}
 
 **[ABRIR LA PÁGINA FIJA DEL VIDEO Y DESCARGAR]({url})**
 
@@ -308,7 +311,13 @@ def morning_check():
     allowed={'READY_FOR_REVIEW','APPROVED_PENDING_TIKTOK'} | TERMINAL
     assert record['status'] in allowed, 'Morning check: delivery blocked in '+record['status']
     assert re.fullmatch(r'[0-9a-f]{64}',record.get('sha256','')), 'Morning check: missing verified hash'
-    assert record.get('duration_seconds')==106 and record.get('procedure_version')==1, 'Morning check: unexpected video format'
+    if record.get('procedure_version')==2:
+        import league
+        levels=tuple(record['levels'])
+        assert levels in [week[2] for week in league.WEEK]
+        assert record['duration_seconds']==league.duration(levels)
+    else:
+        assert record.get('duration_seconds')==106 and record.get('procedure_version')==1, 'Morning check: unexpected video format'
     assert record.get('music_embedded') is True, 'Morning check: embedded music unverified'
     required={'video.mp4','portada.jpg','descripcion.txt','verificacion-final.json','plan.json','comparison.json','music.json'}
     assert required <= {a['name'] for a in release.get('assets',[])}, 'Morning check: incomplete production assets'

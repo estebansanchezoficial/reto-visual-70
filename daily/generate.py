@@ -25,6 +25,9 @@ def plan(day,revision=1,history=None,rejected_family=None,requested_family=None)
               'answer_texts':answers,'scheduled':False,'published':False,'ai_label':True,
               'music':'Cipher — Kevin MacLeod; CC BY 4.0; embedded after voice QA',
               'publication_target':f'{day.isoformat()} 19:00 America/Mexico_City'}
+        if 'hook' in pack:
+            data.update(catalog_version=2,hook=pack['hook'])
+            data['answer_texts']=[f"La {'ABC'[r['correct']]}. {r['spoken_answer']}." for r in rounds]
         procedure.apply(data)
         challenges.compare(data,history,rejected_family);challenges.validate(data)
         return data
@@ -72,7 +75,7 @@ def main(day,revision=1,history_path=None,rejected_family=None,requested_family=
         key=f'answer{i+1}';_,start,limit=voice.PHRASES[key]
         voice.PHRASES[key]=(data['answer_texts'][i],start,limit)
     if data['family']!='color':
-        hook='Tres niveles de matemáticas.' if data.get('catalog_version') else {'arithmetic':'¿Puedes resolver estos cálculos?','vowels':'¿Cuántas vocales tiene cada palabra?','pattern':'¿Qué figura sigue?'}[data['family']]
+        hook=data.get('hook','Tres niveles de matemáticas.') if data.get('catalog_version') else {'arithmetic':'¿Puedes resolver estos cálculos?','vowels':'¿Cuántas vocales tiene cada palabra?','pattern':'¿Qué figura sigue?'}[data['family']]
         voice.PHRASES.update(hook=(hook,.25,2.8),rules=('Elige A, B o C. Comprueba tu respuesta.',3.1,2.8),round1=('Nivel básico.',6.15,3.2),round2=('Nivel intermedio.',25.15,3.2),round3=('Nivel avanzado.',45.15,3.2),find=('Elige tu respuesta.',14.15,2.0))
         challenges.DATA=data;challenges.board.cache_clear()
         video.state=challenges.state;video.board=challenges.board;video.validate_logic=lambda:challenges.validate(data)
@@ -80,7 +83,7 @@ def main(day,revision=1,history_path=None,rejected_family=None,requested_family=
         # Keep all speech inside its own round after extending the timeline.
         voice.PHRASES.pop('find',None)
         for i,r in enumerate(data['rounds'],1):
-            voice.PHRASES[f'round{i}']=(f"Nivel {['básico','intermedio','avanzado'][i-1]}.",r['start']+.15,3.2)
+            voice.PHRASES[f'round{i}']=(f"Nivel {r['difficulty'].lower()}.",r['start']+.15,3.2)
             voice.PHRASES[f'find{i}']=('Elige tu respuesta.',r['answer']-5.85,2.)
             voice.PHRASES[f'answer{i}']=(data['answer_texts'][i-1],r['answer']+.2,4.5)
             voice.PHRASES[f'procedure{i}']=('Este es el procedimiento. Sigue los pasos en pantalla.',r['procedure_start']+.2,5.)
@@ -93,10 +96,15 @@ def main(day,revision=1,history_path=None,rejected_family=None,requested_family=
     comparison['video_sha256']=sha;comparison['exact_video_duplicate']=False
     (out/'comparison.json').write_text(json.dumps(comparison,ensure_ascii=False,indent=2),encoding='utf-8')
     lead=(data['topic_title']+': básico, intermedio y avanzado.') if data.get('catalog_version') else {'arithmetic':'Tres cálculos, tres oportunidades.','vowels':'Cuenta las vocales: cada aparición cuenta.','pattern':'Descubre la regla de cada secuencia.','color':'¿Detectas los tres cambios de color?'}[data['family']]
+    if data.get('catalog_version')==2:
+        lead=data['topic_title']+': '+', '.join(r['difficulty'].lower() for r in data['rounds'])+'.'
     caption=f"{lead} ¿Cuántas acertaste? #RetoVisual70 #RetoVisual #Acertijos #EntrenaTuMente"
     (out/'descripcion.txt').write_text(caption+'\n',encoding='utf-8')
     import music
     music.mix(out)
+    final=json.loads((out/'verificacion-final.json').read_text())['sha256']
+    if any(h.get('sha256')==final for h in history):
+        raise ValueError('Duplicate final MP4 after music mix')
     return data
 
 if __name__=='__main__':

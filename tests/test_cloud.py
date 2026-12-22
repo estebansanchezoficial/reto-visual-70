@@ -48,7 +48,7 @@ class CloudTests(unittest.TestCase):
                     self.assertIn(r['new'],text);self.assertIn(dict(r['items'])[r['target']],text)
                 else:self.assertIn('ABC'[r['correct']],text)
             history.append(data)
-        with self.assertRaisesRegex(ValueError,'Catálogo agotado'):generate.plan('2027-01-03',history=history)
+        self.assertEqual(generate.plan('2027-01-03',history=history)['catalog_version'],2)
 
     def test_rotation_compares_actual_previous_episodes(self):
         history=json.loads((generate.video.ROOT/'daily/content-history.json').read_text(encoding='utf-8'))

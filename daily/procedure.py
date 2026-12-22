@@ -14,7 +14,10 @@ def worked(r):
         lines=textwrap.wrap(text,32,break_long_words=False,break_on_hyphens=False)
         assert 1<=len(lines)<=3 and len(calculation)<=42
         steps.append({'instruction':text,'lines':lines,'calculation':calculation})
-    if kind=='linear':
+    if kind=='league':
+        for instruction,calc in catalog.league.problem(p['topic'],p['index'])[2]:
+            add(instruction,calc)
+    elif kind=='linear':
         total=p['b']-p['c'];sign='-' if p['c']>=0 else '+'
         add('Aísla el término que contiene x.',f"{p['a']}x = {p['b']} {sign} {abs(p['c'])} = {total}")
         add('Divide ambos lados entre el coeficiente.',f"x = {total} / {p['a']} = {answer}")
@@ -108,6 +111,15 @@ def worked(r):
 
 def apply(data):
     """Insert twelve seconds per level; approved historical plans stay untouched."""
+    if data.get('catalog_version')==2:
+        cursor=6
+        for r in data['rounds']:
+            answer=cursor+catalog.league.SECONDS[r['level']-1]
+            r.update(start=cursor,answer=answer,procedure_start=answer+5,end=answer+5+SECONDS,
+                     procedure_steps=worked(r),procedure_seconds=SECONDS)
+            cursor=r['end']
+        data.update(procedure_version=2,procedure_title=TITLE,duration_seconds=cursor+4)
+        return
     data.update(procedure_version=1,procedure_title=TITLE,duration_seconds=106)
     for i,r in enumerate(data['rounds']):
         offset=i*SECONDS

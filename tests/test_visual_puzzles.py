@@ -12,6 +12,11 @@ class VisualPuzzlesTests(unittest.TestCase):
     def test_forty_days_rotate_four_topics_without_reusing_an_exercise(self):
         history=json.loads((video.ROOT/'daily/content-history.json').read_text())
         keys=set()
+        from unittest.mock import patch
+        with patch.object(catalog.league,'START','2099-01-01'):
+            self.check_legacy_bank(history,keys)
+
+    def check_legacy_bank(self,history,keys):
         for offset in range(40):
             plan=generate.plan(str(date(2026,11,24)+timedelta(days=offset)),history=history)
             self.assertEqual(plan['family'],'catalog_'+visual_puzzles.TOPICS[offset%4])
