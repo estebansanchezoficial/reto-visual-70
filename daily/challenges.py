@@ -201,7 +201,7 @@ def board(i,phase,count):
             else:fit(d,(360,1032),r['explanation'],26)
             if family=='vowels':video.text(d,(360,1075),'Cada aparición de A, E, I, O, U cuenta.',23)
             elif family=='pattern':video.text(d,(360,1075),'Este grupo se repite en orden.',25)
-        else:video.text(d,(360,991),'Piensa y elige antes de la solución.',27)
+        else:fit(d,(360,991),'Piensa y elige antes de la solución.',27,width=465)
     video.text(d,(360,1161),'@retovisual70',25,'#cbdff2')
     return im
 

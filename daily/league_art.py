@@ -69,6 +69,35 @@ def animate(d,r,step,count,fit):
             rad=degrees*pi/180
             d.line((267,1045,267+length*sin(rad),1045-length*cos(rad)),color,4)
         fit(d,(452,1032),['Minutero','Horario','Arco menor'][step],28,218,GOLD)
+    elif k=='condicional':
+        from math import comb
+        groups=[comb(a,2),a*b,comb(b,2)]
+        for j,(label,total) in enumerate(zip(['RR','RA','AA'],groups)):
+            x=200+j*160
+            fill=MUTED if step and j==2 else GOLD if step==2 and j==0 else BLUE
+            for m,letter in enumerate(label):
+                u=x-17+34*m
+                d.ellipse((u-14,993,u+14,1021),fill='#ff6580' if letter=='R' else '#28acf0')
+                fit(d,(u,999),letter,16,24,NAVY)
+            fit(d,(x,1035),str(total),24,110,fill)
+            if step and j==2:d.line((x-36,1059,x+36,1030),GOLD,3)
+        fit(d,(360,1070),['Todos los pares','Sin dos azules','Dos rojas entre los pares restantes'][step],21,445)
+    elif k=='juego':
+        m=a+1;take=1+(b-2)%m
+        group=m+1;start=360-14*group
+        for j in range(group):
+            u=start+j*28
+            d.ellipse((u,1020,u+22,1042),fill=GOLD if step==2 and j<take else BLUE)
+        fit(d,(360,1060),[f'Un bloque de {group}',f'Retira {take} antes de los bloques',
+            f'Ejemplo: si quitan {take}, quita {group-take}'][step],23,450)
+    elif k=='encuentro':
+        v=2*a+20;fraction=v/(v+30)
+        move=(step+progress)/3
+        d.line((158,1041,562,1041),MUTED,4)
+        for x,color in [(158+404*fraction*move,BLUE),(562-404*(1-fraction)*move,GOLD)]:
+            d.ellipse((x-9,1032,x+9,1050),fill=color)
+        fit(d,(360,997),f'{v} km/h       +       30 km/h',22,400)
+        fit(d,(360,1069),f'Distancia inicial: {(v+30)*b} km',21,450)
     else:
         # Show the intermediate results of this particular solution in sequence.
         for j,item in enumerate(r['procedure_steps']):
@@ -79,7 +108,7 @@ def animate(d,r,step,count,fit):
             fit(d,(left+69,1011),f'PASO {j+1}',17,124,BLUE if j<=step else 'white')
             result=item['calculation'].split(' = ')[-1]
             if j==2:result=r['next']
-            if len(result)>12:result=item['calculation'].split(' = ')[0][:12]
+            if len(result)>12:result=item['calculation'].split(' = ')[0].split(':')[0]
             fit(d,(left+69,1040),result if j<=step else '?',25,130,GOLD if j<=step else MUTED)
     d.rectangle((144,1108,576,1110),fill=MUTED)
     d.rectangle((144,1108,144+int(144*(step+progress)),1110),fill=GOLD)

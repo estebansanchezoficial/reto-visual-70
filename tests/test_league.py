@@ -8,7 +8,7 @@ import league,catalog,generate,challenges,procedure,second_video as video
 class LeagueTests(unittest.TestCase):
     def test_every_problem(self):
         questions=set()
-        self.assertEqual(len(set(league.KINDS)),25)
+        self.assertEqual(len(set(league.KINDS)),26)
         for *_,levels,slots in league.WEEK:
             for level,slot in zip(levels,slots):
                 for k in slot.split():
@@ -17,7 +17,7 @@ class LeagueTests(unittest.TestCase):
                         catalog.validate_round(r)
                         self.assertEqual(len(procedure.worked(r)),3)
                         questions.add(tuple(r['question_lines']))
-        self.assertEqual(len(questions),3600)
+        self.assertEqual(len(questions),3744)
 
     def test_calendar(self):
         history=[];seen=set()

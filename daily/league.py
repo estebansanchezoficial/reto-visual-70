@@ -131,14 +131,14 @@ def problem(k,i):
           ('Cada dominó exige una negra y una blanca.',f'Negras restantes: {n*w//2} - {lost}'),('Cubre la fila superior con fichas verticales.',f'{w} - {lost} = {w-lost} fichas'),('Desde la tercera fila usa horizontales. Alcanzas el límite.',f'{w-lost} + {(n-2)*w//2} = {ans}'))
     if k=='red':
         c=b+14;edges=a*c
-        return pack(f'Cada uno de {a} nodos A se une a los {c} nodos B. Sin más enlaces. ¿Cuántos ciclos de 4 sin repetir vértices?',comb(a,2)*comb(c,2),edges*(a-1)*(c-1)//4,
+        return pack(f'Cada uno de {a} nodos A se une a los {c} nodos B. Sin más enlaces. ¿Ciclos de 4 sin orientación ni inicio fijo?',comb(a,2)*comb(c,2),edges*(a-1)*(c-1)//4,
           ('Elige dos vértices del grupo A.',f'C({a},2) = {comb(a,2)}'),('Elige dos vértices del grupo B.',f'C({c},2) = {comb(c,2)}'),('Cada selección define un único ciclo sin orientación.',f'{comb(a,2)} × {comb(c,2)} = {comb(a,2)*comb(c,2)}'))
     if k=='mentiras':
         n=a+b
         possible=[j for j in range(n+1) if j==a*(j!=b)+b*(j!=n)]
         if possible!=[b]:raise ValueError('Deducción ambigua')
         return pack(f'De {n} personas, {a} dicen «hay {b} mentirosos» y el resto dice «todos mienten». ¿Cuántos mienten?',b,possible[0],
-          ('Si todos mintieran, el segundo grupo diría la verdad.',f'Mentirosos < {n}'),('El segundo grupo miente.',f'{n} - {a} = {b}'),('El primer grupo acierta y la cuenta se cumple.',f'{a} veraces y {b} mentirosos'))
+          ('Si todos mintieran, el segundo grupo diría la verdad.',f'Mentirosos < {n}'),('Quienes dicen «todos» mienten.',f'{n} - {a} = {b}'),('El primer grupo acierta y la cuenta se cumple.',f'{a} veraces y {b} mentirosos'))
     if k=='juego':
         m=a+1;t=(b+1)*(m+1)+1+(b-2)%m;ans=t%(m+1)
         losing=[True]
