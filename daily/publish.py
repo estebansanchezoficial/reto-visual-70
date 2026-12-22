@@ -98,39 +98,40 @@ def send(tag):
     if sha!=record['sha256'] or qa['sha256']!=sha or not qa.get('music_embedded'):
         raise ValueError('Downloaded package does not match exact approved video')
     issue=cloud.issue_for(tag)
-    record.update(review_issue=issue['number'],status='BUFFER_RESERVED',buffer_due_at=due,buffer_publication_date=os.environ.get('BUFFER_PUBLICATION_DATE','').strip() or record['date'],buffer_channel_id=buffer.CHANNEL_ID,buffer_organization_id=connection['organization_id'])
-    save(tag,record)  # Reserve before making public media or submitting a mutation.
-    try:
-        delivery=PREFIX+sha
-        listing=cloud.api(f'repos/{cloud.REPO}/releases?per_page=100')
-        if any(r['tag_name']==delivery for r in listing):raise ValueError('Delivery exists; reconcile instead of retrying')
-        caption=(folder/'descripcion.txt').read_text(encoding='utf-8').strip()
-        cloud.gh('release','create',delivery,'-R',cloud.REPO,'--draft','--target','main','--title',f"Approved TikTok delivery {record['date']}",'--notes',f"Approved SHA-256: {sha}.\n\n{caption}")
-        cloud.gh('release','upload',delivery,str(video),str(folder/'descripcion.txt'),'-R',cloud.REPO)
-        cloud.gh('release','edit',delivery,'-R',cloud.REPO,'--draft=false','--latest=false')
-        url=f'https://github.com/{cloud.REPO}/releases/download/{delivery}/video.mp4'
-        with urllib.request.urlopen(url,timeout=40) as response:
-            remote=response.read(20_000_001)
-        if hashlib.sha256(remote).hexdigest()!=sha:raise ValueError('Public approved delivery hash mismatch')
-        request=payload(caption,url,due)
-        record.update(public_approved_media_url=url,buffer_request_sha256=hashlib.sha256(json.dumps(request,sort_keys=True).encode()).hexdigest())
-        save(tag,record)
-        created=buffer.create_post(request)
-        record['buffer_post_id']=created['id']
-        save(tag,record)  # Keep ID even if the following verification fails.
-        post=verify_post(buffer.read_post(created['id']),request)
-        record.update(status='SCHEDULED_VERIFIED_BUFFER',scheduled=True,published=False,buffer_status=post['status'],ai_label_enabled=True)
-        save(tag,record)
-        updated=cloud.api(f"repos/{cloud.REPO}/releases/{release['id']}")
-        cloud.refresh_review_links(record['review_issue'],release,updated)
-        cloud.review_page(updated)
-        notice(record,f"Programación comprobada en Buffer para **{record['buffer_publication_date']}, 19:00 Ciudad de México**, @retovisual70. Música integrada, crédito y aviso IA verificados. SHA `{sha}`. Buffer ID `{post['id']}`. Aún no está publicado en TikTok; se comprobará después de la hora prevista.")
-        cloud.gh('issue','close',str(record['review_issue']),'-R',cloud.REPO)
-    except Exception:
-        record['status']='BUFFER_NEEDS_RECONCILIATION'
-        save(tag,record)
-        notice(record,'La programación necesita revisión. No se reintentará automáticamente para evitar duplicados. Comprobar Buffer y TikTok antes de intervenir. Ejecución: '+os.environ.get('RUN_URL',''))
-        raise
+    with buffer.delivery_slots():
+        record.update(review_issue=issue['number'],status='BUFFER_RESERVED',buffer_due_at=due,buffer_publication_date=os.environ.get('BUFFER_PUBLICATION_DATE','').strip() or record['date'],buffer_channel_id=buffer.CHANNEL_ID,buffer_organization_id=connection['organization_id'])
+        save(tag,record)  # Reserve before making public media or submitting a mutation.
+        try:
+            delivery=PREFIX+sha
+            listing=cloud.api(f'repos/{cloud.REPO}/releases?per_page=100')
+            if any(r['tag_name']==delivery for r in listing):raise ValueError('Delivery exists; reconcile instead of retrying')
+            caption=(folder/'descripcion.txt').read_text(encoding='utf-8').strip()
+            cloud.gh('release','create',delivery,'-R',cloud.REPO,'--draft','--target','main','--title',f"Approved TikTok delivery {record['date']}",'--notes',f"Approved SHA-256: {sha}.\n\n{caption}")
+            cloud.gh('release','upload',delivery,str(video),str(folder/'descripcion.txt'),'-R',cloud.REPO)
+            cloud.gh('release','edit',delivery,'-R',cloud.REPO,'--draft=false','--latest=false')
+            url=f'https://github.com/{cloud.REPO}/releases/download/{delivery}/video.mp4'
+            with urllib.request.urlopen(url,timeout=40) as response:
+                remote=response.read(20_000_001)
+            if hashlib.sha256(remote).hexdigest()!=sha:raise ValueError('Public approved delivery hash mismatch')
+            request=payload(caption,url,due)
+            record.update(public_approved_media_url=url,buffer_request_sha256=hashlib.sha256(json.dumps(request,sort_keys=True).encode()).hexdigest())
+            save(tag,record)
+            created=buffer.create_post(request)
+            record['buffer_post_id']=created['id']
+            save(tag,record)  # Keep ID even if the following verification fails.
+            post=verify_post(buffer.read_post(created['id']),request)
+            record.update(status='SCHEDULED_VERIFIED_BUFFER',scheduled=True,published=False,buffer_status=post['status'],ai_label_enabled=True)
+            save(tag,record)
+            updated=cloud.api(f"repos/{cloud.REPO}/releases/{release['id']}")
+            cloud.refresh_review_links(record['review_issue'],release,updated)
+            cloud.review_page(updated)
+            notice(record,f"Programación comprobada en Buffer para **{record['buffer_publication_date']}, 19:00 Ciudad de México**, @retovisual70. Música integrada, crédito y aviso IA verificados. SHA `{sha}`. Buffer ID `{post['id']}`. Aún no está publicado en TikTok; se comprobará después de la hora prevista.")
+            cloud.gh('issue','close',str(record['review_issue']),'-R',cloud.REPO)
+        except Exception:
+            record['status']='BUFFER_NEEDS_RECONCILIATION'
+            save(tag,record)
+            notice(record,'La programación necesita revisión. No se reintentará automáticamente para evitar duplicados. Comprobar Buffer y TikTok antes de intervenir. Ejecución: '+os.environ.get('RUN_URL',''))
+            raise
 
 
 def reconcile():

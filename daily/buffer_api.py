@@ -4,6 +4,84 @@ import os
 import urllib.request
 import urllib.error
 
+import subprocess
+import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
+from datetime import datetime, date
+from zoneinfo import ZoneInfo
+
+DAILY_LIMIT = 10
+QUOTA_REF = 'refs/heads/rv70-buffer-quota'
+
+
+def _git(*args, data=None):
+    result = subprocess.run(['git', '-c', 'user.name=RV70 quota',
+                             '-c', 'user.email=github-actions[bot]@users.noreply.github.com',
+                             *args], input=data, text=True, capture_output=True, timeout=30)
+    if result.returncode:
+        raise RuntimeError('Cannot confirm Buffer quota reservation; request blocked')
+    return result.stdout.strip()
+
+
+def _today():
+    return datetime.now(ZoneInfo('America/Mexico_City')).date()
+
+
+def reserve_requests(count=1):
+    """Commit before sending. A concurrent non-fast-forward push fails closed."""
+    if not 1 <= count <= DAILY_LIMIT:
+        raise ValueError('Invalid reservation')
+    today = _today()
+    used = 0
+    parents = []
+    if _git('ls-remote', '--refs', 'origin', QUOTA_REF):
+        _git('fetch', '--no-tags', 'origin', QUOTA_REF)
+        parent = _git('rev-parse', 'FETCH_HEAD')
+        parents = ['-p', parent]
+        state = json.loads(_git('show', parent + ':quota.json'))
+        previous = date.fromisoformat(state['day'])
+        used = state['used']
+        if previous > today or type(used) is not int or not 1 <= used <= DAILY_LIMIT:
+            raise RuntimeError('Invalid Buffer quota state')
+        if previous < today:
+            used = 0
+    if used + count > DAILY_LIMIT:
+        raise RuntimeError('Buffer daily limit: insufficient requests remaining (10/day CDMX)')
+    state = json.dumps(dict(day=today.isoformat(), used=used + count))
+    blob = _git('hash-object', '-w', '--stdin', data=state)
+    tree = _git('mktree', data=f'100644 blob {blob}\tquota.json\n')
+    # Unique commits prevent two clients accepting an identical push as their own.
+    commit = _git('commit-tree', tree, *parents, '-m', f'Buffer {today} {uuid.uuid4()}')
+    _git('push', 'origin', f'{commit}:{QUOTA_REF}')
+    if today != _today():
+        raise RuntimeError('Buffer reservation expired at midnight')
+    return today
+
+
+_slots = ContextVar('buffer_slots', default=None)
+
+
+@contextmanager
+def delivery_slots():
+    """Reserve creation and readback together before preparing a delivery."""
+    token = _slots.set([reserve_requests(2), 2])
+    try:
+        yield
+    finally:
+        _slots.reset(token)
+
+
+def take_slot():
+    slots = _slots.get()
+    if slots is None:
+        reserve_requests()
+    elif slots[0] != _today() or slots[1] <= 0:
+        raise RuntimeError('Buffer delivery reservation expired or exhausted')
+    else:
+        slots[1] -= 1
+
+
 CHANNEL_ID = '6ae78a17e29c69a1712b879a'
 USERNAME = 'retovisual70'
 
@@ -15,6 +93,7 @@ def query(document, variables=None):
     request = urllib.request.Request('https://api.buffer.com',
         data=json.dumps({'query': document, 'variables': variables or {}}).encode(),
         headers={'Authorization': 'Bearer '+token, 'Content-Type': 'application/json'}, method='POST')
+    take_slot()
     # No automatic retries: a publication response can be ambiguous.
     try:
         with urllib.request.urlopen(request, timeout=40) as response:

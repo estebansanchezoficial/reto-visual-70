@@ -85,7 +85,8 @@ class BufferTests(unittest.TestCase):
                     self.assertEqual(len(dispatched),count)
 
 
-    def test_buffer_http_diagnostics_do_not_expose_key_or_response(self):
+    @patch.object(buffer_api, "reserve_requests", return_value=None)
+    def test_buffer_http_diagnostics_do_not_expose_key_or_response(self, reserve):
         import io
         from urllib.error import HTTPError
         for code, expected in [(401,'invalid or expired'),(403,'permissions'),(429,'rate limit'),(503,'server error')]:
@@ -121,7 +122,40 @@ class BufferTests(unittest.TestCase):
             self.assertEqual(read.call_count,1)
             self.assertEqual(read.call_args.args[0],'post-03')
 
-    def test_network_failure_never_retries_a_creation(self):
+    @patch.object(buffer_api, "reserve_requests", return_value=None)
+    def test_network_failure_never_retries_a_creation(self, reserve):
         with patch.dict(os.environ,{'BUFFER_API_KEY':'test-only-token'}),patch.object(buffer_api.urllib.request,'urlopen',side_effect=TimeoutError) as request:
             with self.assertRaises(RuntimeError):buffer_api.create_post(self.request())
             self.assertEqual(request.call_count,1)
+
+    def test_persistent_quota_and_midnight(self):
+        import subprocess
+        from contextlib import chdir
+        from datetime import date
+        with tempfile.TemporaryDirectory() as folder, chdir(folder):
+            subprocess.run(['git','init','-q','--bare','remote.git'],check=True)
+            for client in ['one','two']:
+                subprocess.run(['git','init','-q',client],check=True)
+                with chdir(client):
+                    buffer_api._git('remote','add','origin',str(Path('../remote.git').resolve()))
+            with patch.object(buffer_api,'_today',return_value=date(2030,1,1)) as day:
+                with chdir('one'):
+                    for _ in range(8):
+                        buffer_api.take_slot()
+                with chdir('two'), buffer_api.delivery_slots():
+                    buffer_api.take_slot()
+                    buffer_api.take_slot()
+                    with self.assertRaises(RuntimeError):
+                        buffer_api.take_slot()
+                with chdir('one'), patch.dict(os.environ,BUFFER_API_KEY='fake'), patch.object(buffer_api.urllib.request,'urlopen') as send:
+                    with self.assertRaisesRegex(RuntimeError,'daily limit'):
+                        buffer_api.query('query { account { id } }')
+                    send.assert_not_called()
+                    day.return_value=date(2030,1,2)
+                    buffer_api.take_slot()
+
+    def test_unavailable_counter_blocks_send(self):
+        with patch.object(buffer_api,'_git',side_effect=RuntimeError), patch.dict(os.environ,BUFFER_API_KEY='fake'), patch.object(buffer_api.urllib.request,'urlopen') as send:
+            with self.assertRaises(RuntimeError):
+                buffer_api.query('query { account { id } }')
+            send.assert_not_called()

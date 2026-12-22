@@ -7,7 +7,7 @@ on:
         options: [preflight, technical-draft, cleanup]
         default: preflight
 permissions:
-  contents: read
+  contents: write
 jobs:
   verificar:
     if: inputs.mode == 'preflight' && github.repository == 'estebansanchezoficial/reto-visual-70' && github.event.repository.private == false
