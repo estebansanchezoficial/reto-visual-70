@@ -20,4 +20,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RV70_BUFFER_ENABLED: ${{ vars.RV70_BUFFER_ENABLED }}
+          RV70_BUFFER_RECOVERED: ${{ vars.RV70_BUFFER_RECOVERED }}
         run: python3 daily/cloud.py comment
