@@ -45,6 +45,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       RV70_BUFFER_ENABLED: ${{ vars.RV70_BUFFER_ENABLED }}
+      RV70_BUFFER_RECOVERED: ${{ vars.RV70_BUFFER_RECOVERED }}
       GITHUB_REPOSITORY: ${{ github.repository }}
       RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
       CORRECTION_TAG: ${{ inputs.correction_tag }}
