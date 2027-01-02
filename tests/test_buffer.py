@@ -66,10 +66,16 @@ class BufferTests(unittest.TestCase):
             with self.assertRaises(ValueError):publish.payload('Cipher Kevin MacLeod https://creativecommons.org/licenses/by/4.0/',url,None)
         with self.assertRaises(ValueError):publish.payload('missing credit',self.request()['assets'][0]['video']['url'],None)
 
-    def test_manual_mode_never_dispatches_even_with_legacy_flag(self):
+    def test_dispatch_requires_both_flags_and_fresh_approval(self):
         cloud=publish.cloud
         video=b'approved-mp4';sha=hashlib.sha256(video).hexdigest()
-        for enabled,status,count in [('true','READY_FOR_REVIEW',0),('false','READY_FOR_REVIEW',0),('true','APPROVED_PENDING_TIKTOK',0)]:
+        for enabled,recovered,status,count in [
+            ('true','false','READY_FOR_REVIEW',0),
+            ('false','true','READY_FOR_REVIEW',0),
+            ('false','false','READY_FOR_REVIEW',0),
+            ('true','true','READY_FOR_REVIEW',1),
+            ('true','true','APPROVED_PENDING_TIKTOK',0),
+        ]:
             with tempfile.TemporaryDirectory() as tmp:
                 root=Path(tmp);event_path=root/'event.json';tag='rv70-review-2030-01-01-v1'
                 event={'sender':{'login':cloud.OWNER},'comment':{'user':{'login':cloud.OWNER},'body':'APROBAR '+sha,'html_url':'https://github.com/example/comment-1'},'issue':{'number':5,'body':'<!-- '+tag+' -->'}}
@@ -79,7 +85,7 @@ class BufferTests(unittest.TestCase):
                     if args[:2]==('release','download'):
                         folder=Path(args[args.index('--dir')+1]);(folder/'video.mp4').write_bytes(video)
                     return ''
-                with patch.dict(os.environ,{'GITHUB_EVENT_PATH':str(event_path),'RV70_BUFFER_ENABLED':enabled}),patch.object(cloud,'ROOT',root),patch.object(cloud,'releases',return_value=[release]),patch.object(cloud,'gh',side_effect=gh) as call,patch.object(cloud,'api'),patch.object(cloud,'refresh_review_links'):
+                with patch.dict(os.environ,{'GITHUB_EVENT_PATH':str(event_path),'RV70_BUFFER_ENABLED':enabled,'RV70_BUFFER_RECOVERED':recovered}),patch.object(cloud,'NOW',return_value=datetime(2030,1,1,tzinfo=timezone.utc)),patch.object(cloud,'ROOT',root),patch.object(cloud,'releases',return_value=[release]),patch.object(cloud,'gh',side_effect=gh) as call,patch.object(cloud,'api'),patch.object(cloud,'refresh_review_links'):
                     cloud.comment()
                     dispatched=[c for c in call.call_args_list if c.args[:2]==('workflow','run')]
                     self.assertEqual(len(dispatched),count)
